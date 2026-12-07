@@ -42,3 +42,55 @@ public:
     ShortestPaths& operator=(const ShortestPaths&) = delete;
     bool reachable(int v) const { return v >= 0 && v < n && dist[v] < INF; }
 };
+
+
+class Graph {
+    Vertex* verts;
+    int vCount;      // number of vertex slots in use (ids 0..vCount-1)
+    int vCap;
+
+    struct HeapItem { double d; int v; HeapItem() : d(0), v(0) {} HeapItem(double dd, int vv) : d(dd), v(vv) {} };
+    struct HeapLess { bool operator()(const HeapItem& a, const HeapItem& b) const { return a.d < b.d; } };
+
+    void ensureCap(int need) {
+        if (need <= vCap) return;
+        int nc = vCap;
+        while (nc < need) nc *= 2;
+        Vertex* nv = new Vertex[nc];
+        for (int i = 0; i < vCount; i++) nv[i] = verts[i];   // shallow copy of head pointers
+        delete[] verts;
+        verts = nv;
+        vCap = nc;
+    }
+    EdgeNode* findEdge(int a, int b) const {
+        for (EdgeNode* e = verts[a].head; e; e = e->next) if (e->to == b) return e;
+        return nullptr;
+    }
+    bool unlinkEdge(int a, int b, double& d, int& t) {   // remove a->b only
+        EdgeNode* cur = verts[a].head;
+        EdgeNode* prev = nullptr;
+        while (cur) {
+            if (cur->to == b) {
+                d = cur->distKm; t = cur->timeMin;
+                if (prev) prev->next = cur->next; else verts[a].head = cur->next;
+                delete cur;
+                return true;
+            }
+            prev = cur; cur = cur->next;
+        }
+        return false;
+    }
+    // recursive DFS helper
+    void dfsVisit(int v, bool* seen, int& cnt) const {
+        seen[v] = true;
+        cnt++;
+        for (EdgeNode* e = verts[v].head; e; e = e->next)
+            if (!seen[e->to] && verts[e->to].loc.active) dfsVisit(e->to, seen, cnt);
+    }
+    // recursive path builder: print the parent chain source -> ... -> v
+    void pathRec(const ShortestPaths& sp, int v, string& out) const {
+        if (sp.parent[v] == -1) { out += verts[v].loc.name; return; }   // base case
+        pathRec(sp, sp.parent[v], out);
+        out += " -> " + verts[v].loc.name;
+    }
+};
