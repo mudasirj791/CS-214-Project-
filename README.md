@@ -19,3 +19,14 @@ Without make: `g++ -std=c++17 -O2 -o routepulse src/main.cpp`
 | Passenger | P001 / P002 | pass123 |
 
 
+## Where each data structure lives
+| Concept | File | Used for |
+|---|---|---|
+| Hash map (chaining, rolling hash) | `include/HashMap.h` | users, plates, active requests, active trip per driver - O(1) |
+| Weighted graph + BFS/DFS/Dijkstra | `include/Graph.h` | campus/intercity map, shortest route, ETA |
+| Linked queue + binary min-heap | `include/Queues.h` | FIFO dispatch, urgent priority dispatch, Dijkstra, nearest-driver match |
+| Doubly linked list, array stack, linked stack | `include/LinkedList_Stack.h` | trip history (browse fwd/back), route back-tracking, admin undo |
+| BST, merge sort, quick sort, recursion | `include/Tree_Sort.h` | trip index by id / by fare, leaderboards, zone revenue |
+| fstream persistence | `include/FileManager.h` | full state saved/restored |
+| Glue (auth, fare, dispatch, admin) | `include/Engine.h` | the `RoutePulse` class |
+| CLI | `src/main.cpp` | role-based menus |
