@@ -93,4 +93,107 @@ class Graph {
         pathRec(sp, sp.parent[v], out);
         out += " -> " + verts[v].loc.name;
     }
+
+public:
+    Graph() : vCount(0), vCap(16) { verts = new Vertex[vCap]; }
+    ~Graph() {
+        for (int i = 0; i < vCount; i++) {
+            EdgeNode* e = verts[i].head;
+            while (e) { EdgeNode* nx = e->next; delete e; e = nx; }
+        }
+        delete[] verts;
+    }
+    Graph(const Graph&) = delete;
+    Graph& operator=(const Graph&) = delete;
+
+    int vertexCount() const { return vCount; }
+
+    // ---- locations ---------------------------------------------------------
+    int addLocation(const string& name, int zone) {              // O(1) amortised
+        ensureCap(vCount + 1);
+        verts[vCount].loc = Location(vCount, name, zone);
+        verts[vCount].head = nullptr;
+        return vCount++;
+    }
+    // Used when loading from disk (ids must arrive as 0,1,2...).
+    void loadLocation(const Location& l) {
+        ensureCap(l.id + 1);
+        verts[l.id].loc = l;
+        verts[l.id].head = nullptr;
+        if (l.id + 1 > vCount) vCount = l.id + 1;
+    }
+    bool hasLocation(int id) const {                              // O(1)
+        return id >= 0 && id < vCount && verts[id].loc.active;
+    }
+    bool existsSlot(int id) const { return id >= 0 && id < vCount; }
+    const Location& location(int id) const { return verts[id].loc; }
+    void setActive(int id, bool a) { if (existsSlot(id)) verts[id].loc.active = a; }
+    int findByName(const string& name) const {
+        for (int i = 0; i < vCount; i++)
+            if (verts[i].loc.active && verts[i].loc.name == name) return i;
+        return -1;
+    }
+
+    // ---- roads (undirected edges) ---------------------------------------
+    bool hasRoad(int a, int b) const {
+        return existsSlot(a) && existsSlot(b) && findEdge(a, b) != nullptr;
+    }
+    bool addRoad(int a, int b, double distKm, int timeMin) {
+        if (!existsSlot(a) || !existsSlot(b) || a == b) return false;
+        if (distKm <= 0 || timeMin <= 0) return false;
+        if (findEdge(a, b)) return false;                         // already exists
+        verts[a].head = new EdgeNode(b, distKm, timeMin, verts[a].head);
+        verts[b].head = new EdgeNode(a, distKm, timeMin, verts[b].head);
+        return true;
+    }
+    bool removeRoad(int a, int b, double& distKm, int& timeMin) {
+        if (!existsSlot(a) || !existsSlot(b)) return false;
+        double d2; int t2;
+        bool ok = unlinkEdge(a, b, distKm, timeMin);
+        if (ok) unlinkEdge(b, a, d2, t2);
+        return ok;
+    }
+    int roadCount() const {
+        int c = 0;
+        for (int i = 0; i < vCount; i++)
+            for (EdgeNode* e = verts[i].head; e; e = e->next)
+                if (i < e->to) c++;
+        return c;
+    }
+    const EdgeNode* edgesOf(int id) const { return verts[id].head; }
+
+    // ---- traversals -------------------------------------------------------
+    // BFS reachability between two hubs. O(V + E)
+    bool isConnectedBFS(int src, int dst) const {
+        if (!hasLocation(src) || !hasLocation(dst)) return false;
+        bool* seen = new bool[vCount];
+        for (int i = 0; i < vCount; i++) seen[i] = false;
+        LinkedQueue<int> q;
+        q.enqueue(src);
+        seen[src] = true;
+        bool found = false;
+        int u;
+        while (q.dequeue(u)) {
+            if (u == dst) { found = true; break; }
+            for (EdgeNode* e = verts[u].head; e; e = e->next)
+                if (!seen[e->to] && verts[e->to].loc.active) { seen[e->to] = true; q.enqueue(e->to); }
+        }
+        delete[] seen;
+        return found;
+    }
+    // DFS (recursive): how many hubs can be reached from src (including src). O(V + E)
+    int reachableCountDFS(int src) const {
+        if (!hasLocation(src)) return 0;
+        bool* seen = new bool[vCount];
+        for (int i = 0; i < vCount; i++) seen[i] = false;
+        int cnt = 0;
+        dfsVisit(src, seen, cnt);
+        delete[] seen;
+        return cnt;
+    }
+    int activeCount() const {
+        int c = 0;
+        for (int i = 0; i < vCount; i++) if (verts[i].loc.active) c++;
+        return c;
+    }
 };
