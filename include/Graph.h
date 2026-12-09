@@ -7,6 +7,7 @@
 #include "Models.h"
 #include "Queues.h"
 #include "LinkedList_Stack.h"
+using std::string;
 
 const double INF = 1e18;
 
@@ -42,7 +43,6 @@ public:
     ShortestPaths& operator=(const ShortestPaths&) = delete;
     bool reachable(int v) const { return v >= 0 && v < n && dist[v] < INF; }
 };
-
 
 class Graph {
     Vertex* verts;
@@ -93,7 +93,6 @@ class Graph {
         pathRec(sp, sp.parent[v], out);
         out += " -> " + verts[v].loc.name;
     }
-
 public:
     Graph() : vCount(0), vCap(16) { verts = new Vertex[vCap]; }
     ~Graph() {
@@ -196,4 +195,71 @@ public:
         for (int i = 0; i < vCount; i++) if (verts[i].loc.active) c++;
         return c;
     }
+
+    // ---- Dijkstra -----------------------------------------------------------
+    // Single-source shortest paths by distance, using a binary Min-Heap
+    // with lazy deletion.  O((V + E) log V).  Caller owns the returned object.
+    ShortestPaths* dijkstra(int src) const {
+        ShortestPaths* sp = new ShortestPaths(vCount, src);
+        if (!hasLocation(src)) return sp;
+        MinHeap<HeapItem, HeapLess> pq(32);
+        sp->dist[src] = 0;
+        sp->eta[src] = 0;
+        pq.push(HeapItem(0, src));
+        HeapItem cur;
+        while (pq.pop(cur)) {
+            if (cur.d > sp->dist[cur.v]) continue;                // stale entry
+            for (EdgeNode* e = verts[cur.v].head; e; e = e->next) {
+                if (!verts[e->to].loc.active) continue;           // closed hub
+                double nd = cur.d + e->distKm;
+                if (nd < sp->dist[e->to]) {
+                    sp->dist[e->to] = nd;
+                    sp->eta[e->to] = sp->eta[cur.v] + e->timeMin;
+                    sp->parent[e->to] = cur.v;
+                    pq.push(HeapItem(nd, e->to));
+                }
+            }
+        }
+        return sp;
+    }
+
+    // Iterative path reconstruction using an ArrayStack (back-tracking).
+    // Fills out[] with hub ids source->dest and returns the length.
+    int pathNodes(const ShortestPaths& sp, int dest, int out[], int maxLen) const {
+        if (!sp.reachable(dest)) return 0;
+        ArrayStack<int> st;
+        for (int v = dest; v != -1; v = sp.parent[v]) st.push(v);  // dest ... source
+        int n = 0, v;
+        while (st.pop(v) && n < maxLen) out[n++] = v;              // source ... dest
+        return n;
+    }
+    // Recursive path reconstruction (readable string).
+    string pathString(const ShortestPaths& sp, int dest) const {
+        if (!sp.reachable(dest)) return "(no route)";
+        string s;
+        pathRec(sp, dest, s);
+        return s;
+    }
+
+    // ---- display --------------------------------------------------------------
+    void printMap() const {
+        std::cout << "\n  ID  Hub                        Zone       Roads\n";
+        std::cout << "  --------------------------------------------------------------\n";
+        for (int i = 0; i < vCount; i++) {
+            const Location& l = verts[i].loc;
+            char buf[128];
+            std::snprintf(buf, sizeof(buf), "  %-3d %-26s %-10s", l.id, l.name.c_str(), zoneName(l.zone));
+            std::cout << buf << (l.active ? "" : "[CLOSED] ");
+            bool first = true;
+            for (EdgeNode* e = verts[i].head; e; e = e->next) {
+                if (!first) std::cout << ", ";
+                std::cout << e->to << "(" << num(e->distKm, 1) << "km)";
+                first = false;
+            }
+            std::cout << "\n";
+        }
+    }
 };
+
+#endif
+
